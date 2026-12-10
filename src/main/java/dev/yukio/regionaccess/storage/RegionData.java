@@ -1,16 +1,26 @@
 package dev.yukio.regionaccess.storage;
 
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-/** Настройки одного региона: белый список и чёрный список (UUID → последний известный ник). */
+/** Настройки доступа и дата создания одного региона. */
 public final class RegionData {
 
+    private LocalDate creationDate;
     private boolean whitelist;
     private final Map<UUID, String> blacklist = new LinkedHashMap<>();
+
+    public LocalDate creationDate() {
+        return creationDate;
+    }
+
+    public void setCreationDate(LocalDate creationDate) {
+        this.creationDate = creationDate;
+    }
 
     public boolean whitelist() {
         return whitelist;
@@ -48,6 +58,10 @@ public final class RegionData {
     }
 
     public boolean isEmpty() {
-        return !whitelist && blacklist.isEmpty();
+        return creationDate == null && !hasAccessRules();
+    }
+
+    public boolean hasAccessRules() {
+        return whitelist || !blacklist.isEmpty();
     }
 }

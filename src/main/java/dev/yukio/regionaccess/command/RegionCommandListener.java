@@ -5,6 +5,7 @@ import com.sk89q.worldguard.protection.regions.ProtectedRegion;
 import dev.yukio.regionaccess.Permissions;
 import dev.yukio.regionaccess.RegionAccessPlugin;
 import dev.yukio.regionaccess.config.Messages;
+import dev.yukio.regionaccess.region.RegionCreationDates;
 import dev.yukio.regionaccess.region.RegionService;
 import dev.yukio.regionaccess.storage.RegionData;
 import dev.yukio.regionaccess.storage.RegionDataStore;
@@ -18,6 +19,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.server.TabCompleteEvent;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -25,19 +28,22 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Перехватывает /rg whitelist ... и /rg blacklist ... до WorldGuard.
+ * Перехватывает /rg whitelist, /rg blacklist и /rg date до WorldGuard.
  * Все остальные подкоманды /rg проходят в WorldGuard без изменений.
  */
 public final class RegionCommandListener implements Listener {
 
-    private static final List<String> SUBCOMMANDS = List.of("whitelist", "blacklist");
+    private static final List<String> LIST_SUBCOMMANDS = List.of("whitelist", "blacklist");
     private static final List<String> WHITELIST_ARGS = List.of("on", "off");
     private static final List<String> BLACKLIST_ARGS = List.of("add", "remove", "list");
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd.MM.uuuu");
 
     private final RegionAccessPlugin plugin;
+    private final RegionCreationDates creationDates;
 
-    public RegionCommandListener(RegionAccessPlugin plugin) {
+    public RegionCommandListener(RegionAccessPlugin plugin, RegionCreationDates creationDates) {
         this.plugin = plugin;
+        this.creationDates = creationDates;
     }
 
     private Messages msg() {
@@ -65,14 +71,19 @@ public final class RegionCommandListener implements Listener {
             return;
         }
         String sub = parts[1].toLowerCase(Locale.ROOT);
-        if (!SUBCOMMANDS.contains(sub)) {
+        boolean date = sub.equals("date");
+        if (!date && !LIST_SUBCOMMANDS.contains(sub)) {
             return;
         }
 
         event.setCancelled(true);
         Player player = event.getPlayer();
-        if (!player.hasPermission(Permissions.USE)) {
+        if (!player.hasPermission(date ? Permissions.DATE : Permissions.USE)) {
             msg().send(player, "no-permission");
+            return;
+        }
+        if (date) {
+            showDate(player, parts.length);
             return;
         }
 
@@ -86,6 +97,25 @@ public final class RegionCommandListener implements Listener {
         } else {
             handleBlacklist(player, region, parts);
         }
+    }
+
+    private void showDate(Player player, int argumentCount) {
+        if (argumentCount != 2) {
+            msg().send(player, "date-usage");
+            return;
+        }
+        ProtectedRegion region = service().highestPriorityRegionAt(player.getLocation());
+        if (region == null) {
+            msg().send(player, "not-in-region");
+            return;
+        }
+        String id = region.getId();
+        LocalDate date = creationDates.get(player.getWorld(), id);
+        if (date == null) {
+            msg().send(player, "date-unknown", Messages.region(id));
+            return;
+        }
+        msg().send(player, "date-created", Messages.region(id), Placeholder.unparsed("date", date.format(DATE_FORMAT)));
     }
 
     /** Регион, которым игрок управляет в текущей точке (с наибольшим приоритетом). */
@@ -239,7 +269,7 @@ public final class RegionCommandListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onTabComplete(TabCompleteEvent event) {
-        if (!(event.getSender() instanceof Player player) || !player.hasPermission(Permissions.USE)) {
+        if (!(event.getSender() instanceof Player player)) {
             return;
         }
         String buffer = event.getBuffer();
@@ -252,8 +282,25 @@ public final class RegionCommandListener implements Listener {
         }
 
         String sub = parts[1].toLowerCase(Locale.ROOT);
+        boolean canManageLists = player.hasPermission(Permissions.USE);
+        if (sub.equals("date") && parts.length >= 3) {
+            event.setCompletions(List.of());
+            return;
+        }
+        if (parts.length >= 3 && !canManageLists) {
+            return;
+        }
         List<String> extra = switch (parts.length) {
-            case 2 -> filter(SUBCOMMANDS, parts[1]);
+            case 2 -> {
+                List<String> options = new ArrayList<>();
+                if (canManageLists) {
+                    options.addAll(LIST_SUBCOMMANDS);
+                }
+                if (player.hasPermission(Permissions.DATE)) {
+                    options.add("date");
+                }
+                yield filter(options, parts[1]);
+            }
             case 3 -> switch (sub) {
                 case "whitelist" -> filter(WHITELIST_ARGS, parts[2]);
                 case "blacklist" -> filter(BLACKLIST_ARGS, parts[2]);
@@ -277,7 +324,7 @@ public final class RegionCommandListener implements Listener {
             default -> List.of();
         };
 
-        if (parts.length >= 3 && SUBCOMMANDS.contains(sub)) {
+        if (parts.length >= 3 && LIST_SUBCOMMANDS.contains(sub)) {
             // Подкоманда наша — подсказки WorldGuard здесь не нужны.
             event.setCompletions(new ArrayList<>(extra));
         } else if (!extra.isEmpty()) {

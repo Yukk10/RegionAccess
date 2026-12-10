@@ -106,6 +106,7 @@ entities:
 #    <max>       — лимит предупреждений (warnings.max-warnings)
 #    <remaining> — сколько предупреждений осталось до перемещения на спавн
 #    <state>     — состояние белого списка (строки state-on / state-off)
+#    <date>      — дата создания региона (ДД.ММ.ГГГГ)
 # ----------------------------------------------------------------------------------
 messages:
   prefix: "<dark_gray>[<gold>Регионы</gold>]</dark_gray>"
@@ -133,6 +134,11 @@ messages:
   player-only: "<prefix> <red>Данная команда доступна только игрокам."
   not-in-region: "<prefix> <red>Вы не находитесь на территории какого-либо региона."
   not-owner: "<prefix> <red>Вы не являетесь владельцем региона, на территории которого находитесь."
+
+  # --- /rg date ---
+  date-usage: "<prefix> <gray>Использование: <white>/rg date</white>"
+  date-created: "<prefix> <gray>Регион <white><region></white> создан <white><date></white>."
+  date-unknown: "<prefix> <gray>Дата создания региона <white><region></white> неизвестна."
 
   # --- /rg whitelist ---
   state-on: "<green>включён</green>"

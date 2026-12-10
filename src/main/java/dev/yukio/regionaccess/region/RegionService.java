@@ -5,6 +5,8 @@ import com.sk89q.worldguard.LocalPlayer;
 import com.sk89q.worldguard.WorldGuard;
 import com.sk89q.worldguard.bukkit.WorldGuardPlugin;
 import com.sk89q.worldguard.protection.ApplicableRegionSet;
+import com.sk89q.worldguard.protection.managers.RegionManager;
+import com.sk89q.worldguard.protection.regions.RegionQuery.QueryOption;
 import com.sk89q.worldguard.protection.regions.ProtectedRegion;
 import dev.yukio.regionaccess.storage.RegionData;
 import dev.yukio.regionaccess.storage.RegionDataStore;
@@ -18,6 +20,9 @@ import java.util.stream.StreamSupport;
 
 /** Обёртка над WorldGuard API. */
 public final class RegionService {
+
+    private static final Comparator<ProtectedRegion> BY_PRIORITY =
+            Comparator.comparingInt(ProtectedRegion::getPriority).reversed();
 
     private final RegionDataStore store;
 
@@ -37,8 +42,21 @@ public final class RegionService {
     /** Регионы в точке игрока, отсортированные по приоритету (сначала самый высокий). */
     public List<ProtectedRegion> regionsSorted(Player player) {
         return StreamSupport.stream(regionsAt(player.getLocation()).spliterator(), false)
-                .sorted(Comparator.comparingInt(ProtectedRegion::getPriority).reversed())
+                .sorted(BY_PRIORITY)
                 .toList();
+    }
+
+    /** Регион в самой точке игрока, без поиска родительских регионов. */
+    public ProtectedRegion highestPriorityRegionAt(Location location) {
+        var container = WorldGuard.getInstance().getPlatform().getRegionContainer();
+        RegionManager manager = container.get(BukkitAdapter.adapt(location.getWorld()));
+        if (manager == null) {
+            return null;
+        }
+        var regions = manager.getApplicableRegions(BukkitAdapter.asBlockVector(location), QueryOption.NONE);
+        return StreamSupport.stream(regions.spliterator(), false)
+                .min(BY_PRIORITY.thenComparing(ProtectedRegion::getId))
+                .orElse(null);
     }
 
     /**
@@ -57,7 +75,7 @@ public final class RegionService {
 
         for (ProtectedRegion region : regionsSorted(player)) {
             RegionData data = store.get(world, region.getId());
-            if (data == null) {
+            if (data == null || !data.hasAccessRules()) {
                 continue;
             }
             if (local == null) {

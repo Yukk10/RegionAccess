@@ -5,12 +5,15 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 
@@ -42,6 +45,30 @@ public final class RegionDataStore {
     public boolean hasWorld(String world) {
         Map<String, RegionData> regions = worlds.get(world);
         return regions != null && !regions.isEmpty();
+    }
+
+    public boolean clearDatesForMissingRegions(String world, Set<String> regionIds) {
+        Map<String, RegionData> regions = worlds.get(world);
+        if (regions == null) {
+            return false;
+        }
+        boolean changed = false;
+        var iterator = regions.entrySet().iterator();
+        while (iterator.hasNext()) {
+            var entry = iterator.next();
+            RegionData data = entry.getValue();
+            if (data.creationDate() != null && !regionIds.contains(entry.getKey())) {
+                data.setCreationDate(null);
+                if (data.isEmpty()) {
+                    iterator.remove();
+                }
+                changed = true;
+            }
+        }
+        if (regions.isEmpty()) {
+            worlds.remove(world);
+        }
+        return changed;
     }
 
     public int size() {
@@ -76,6 +103,13 @@ public final class RegionDataStore {
                 continue;
             }
             RegionData data = getOrCreate(world.toString(), id.toString());
+            if (entry.get("created-date") instanceof String date) {
+                try {
+                    data.setCreationDate(LocalDate.parse(date));
+                } catch (DateTimeParseException ignored) {
+                    plugin.getLogger().warning("data.yml: неверная дата создания региона " + world + "/" + id);
+                }
+            }
             data.setWhitelist(Boolean.TRUE.equals(entry.get("whitelist")));
             if (entry.get("blacklist") instanceof List<?> list) {
                 for (Object o : list) {
@@ -102,6 +136,9 @@ public final class RegionDataStore {
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("world", world);
             entry.put("id", id);
+            if (data.creationDate() != null) {
+                entry.put("created-date", data.creationDate().toString());
+            }
             entry.put("whitelist", data.whitelist());
             List<Map<String, Object>> players = new ArrayList<>();
             data.blacklist().forEach((uuid, name) -> {

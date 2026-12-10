@@ -6,6 +6,7 @@ import dev.yukio.regionaccess.config.Messages;
 import dev.yukio.regionaccess.config.PluginSettings;
 import dev.yukio.regionaccess.listener.SignAccessListener;
 import dev.yukio.regionaccess.listener.WorldGuardBypassListener;
+import dev.yukio.regionaccess.region.RegionCreationDates;
 import dev.yukio.regionaccess.region.RegionService;
 import dev.yukio.regionaccess.storage.RegionDataStore;
 import dev.yukio.regionaccess.task.WarningTask;
@@ -30,7 +31,10 @@ public final class RegionAccessPlugin extends JavaPlugin {
         regionService = new RegionService(dataStore);
 
         var pm = getServer().getPluginManager();
-        pm.registerEvents(new RegionCommandListener(this), this);
+        RegionCreationDates creationDates = new RegionCreationDates(dataStore);
+        creationDates.run();
+        getServer().getScheduler().runTaskTimer(this, creationDates, 20L, 20L);
+        pm.registerEvents(new RegionCommandListener(this, creationDates), this);
         pm.registerEvents(new SignAccessListener(this), this);
         pm.registerEvents(new WorldGuardBypassListener(this), this);
 

@@ -16,6 +16,9 @@ permissions:
   regionaccess.use:
     description: Управление белым и чёрным списком в своём регионе (/rg whitelist, /rg blacklist)
     default: true
+  regionaccess.date:
+    description: Просмотр даты создания региона в текущей точке (/rg date)
+    default: op
   regionaccess.bypass:
     description: Белые и чёрные списки регионов на игрока не действуют
     default: op
@@ -36,6 +39,7 @@ permissions:
     default: op
     children:
       regionaccess.use: true
+      regionaccess.date: true
       regionaccess.bypass: true
       regionaccess.manage.others: true
       regionaccess.signs: true
